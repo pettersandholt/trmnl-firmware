@@ -41,7 +41,7 @@ static const char *PREFERENCES_CURRENT_PATH_KEY = "current";
 static const char *PREFERENCES_LAST_PATH_KEY = "last";
 static const char *PREFERENCES_BROWSE_PATH_KEY = "browse";
 static int wakeup_reason = 4;
-static bool missingFile, allocationFailure, decodeFailure, expectedBaseline;
+static bool missingFile, allocationFailure, decodeFailure, renderFailure, expectedBaseline;
 static uint8_t *compressed, *allocatedFrame;
 static std::vector<std::string> events;
 static uint8_t incoming[33];
@@ -89,7 +89,7 @@ static void tracked_free(void *pointer) {
   }
   std::free(pointer);
 }
-static void display_show_image(uint8_t *image, int size, bool wait, bool skipClear = false,
+static bool display_show_image(uint8_t *image, int size, bool wait, bool skipClear = false,
                                const uint8_t *previous = nullptr, size_t previousSize = 0) {
   events.push_back("display");
   assert(image == incoming && size == sizeof(incoming) && wait && !skipClear);
@@ -101,6 +101,7 @@ static void display_show_image(uint8_t *image, int size, bool wait, bool skipCle
   } else {
     assert(!previous && previousSize == 0 && !allocatedFrame);
   }
+  return !renderFailure;
 }
 static void filesystem_fix_filename(const char *name, char *out) { std::strcpy(out, name); }
 static void filesystem_purge_old_file(const char *path) {
@@ -116,6 +117,7 @@ static void writeImageToFile(const char *path, uint8_t *image, uint32_t size) {
 }
 static void update_playlist_order(Preferences &, const char *, const char *) {}
 enum bmp_err_e { BMP_NOT_BMP };
+enum { HTTPS_WRONG_IMAGE_FORMAT = 1 };
 static bmp_err_e parseBMPHeader(uint8_t *, bool &) { return BMP_NOT_BMP; }
 '''
 
@@ -123,7 +125,7 @@ HARNESS = r'''
 static void reset() {
   assert(!compressed && !allocatedFrame);
   events.clear();
-  missingFile = allocationFailure = decodeFailure = expectedBaseline = false;
+  missingFile = allocationFailure = decodeFailure = renderFailure = expectedBaseline = false;
   DisplayedImage::remember("/previous");
   apiDisplayResult.response.filename = "/next";
   std::memset(incoming, 0, sizeof(incoming));
@@ -145,6 +147,12 @@ int main() {
   expectedBaseline = true;
   render_download(true, false);
   expect({"read", "allocate", "decode", "free_png", "display", "free_frame", "purge", "write"});
+
+  reset();
+  expectedBaseline = renderFailure = true;
+  assert(render_download(true, false) == HTTPS_WRONG_IMAGE_FORMAT);
+  expect({"read", "allocate", "decode", "free_png", "display", "free_frame"}, false);
+  assert(DisplayedImage::matches("/previous"));
 
   reset();
   DisplayedImage::remember("");
@@ -207,9 +215,9 @@ def main():
     render = "  bool image_reverse = false;\n  if (isPNG)" + between(
         source, "  bool image_reverse = false;\n  if (isPNG)", "\n  Serial.println();")
     code = '#include "support.h"\n#include "displayed_image.cpp"\n#define free tracked_free\n'
-    code += helper + "\nstatic void render_download(bool isPNG, bool isJPEG) {\n"
+    code += helper + "\nstatic int render_download(bool isPNG, bool isJPEG) {\n"
     code += "image_err_e png_res = PNG_DECODE_ERR; bmp_err_e bmp_res = BMP_NOT_BMP;\n"
-    code += render + "\n(void)bmp_res;\n}\n#undef free\n" + HARNESS
+    code += render + "\n(void)bmp_res;\nreturn 0;\n}\n#undef free\n" + HARNESS
     with tempfile.TemporaryDirectory(prefix="trmnl-display-session-test-") as directory:
         temp = Path(directory)
         (temp / "esp_attr.h").write_text("#define RTC_DATA_ATTR\n")
@@ -225,7 +233,7 @@ def main():
             str(temp / "test.cpp"), str(ROOT / "lib/trmnl/src/png.cpp"), "-o", str(binary),
         ], check=True)
         subprocess.run([str(binary)], check=True)
-        print("display-session: 9 lifecycle/validation cases PASS (ASan/UBSan)")
+        print("display-session: 10 lifecycle/validation cases PASS (ASan/UBSan)")
 
 
 if __name__ == "__main__":

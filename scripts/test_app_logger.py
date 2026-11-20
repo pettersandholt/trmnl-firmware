@@ -21,6 +21,7 @@ SUPPORT = r'''
 
 static std::string printed;
 static int allocations = 0, stored = 0, submitted = 0;
+static bool serial_logging_enabled = true;
 static void *tracked_malloc(size_t size) {
   void *p = std::malloc(size);
   if (p) ++allocations;
@@ -76,7 +77,7 @@ int main(int argc, char **argv) {
       assert(allocations == 0);
       assert(stored == 0 && submitted == 0);
     }
-  } else {
+  } else if (std::strcmp(argv[1], "format-and-routing") == 0) {
     for (int level = LOG_VERBOSE; level <= LOG_FATAL; ++level) {
       log_impl(static_cast<LogLevel>(level), LOG_STORE_ONLY, "test.cpp", 42, "%s", message);
       assert(printed == expected);
@@ -86,6 +87,12 @@ int main(int argc, char **argv) {
     log_impl(LOG_ERROR, LOG_SUBMIT_OR_STORE, "test.cpp", 42, "%s", message);
     assert(printed == expected && allocations == 0);
     assert(stored == 2 && submitted == 1);
+  } else {
+    serial_logging_enabled = false;
+    log_impl(LOG_ERROR, LOG_SERIAL_ONLY, "test.cpp", 42, "%s", message);
+    assert(printed.empty() && allocations == 0 && stored == 0 && submitted == 0);
+    log_impl(LOG_ERROR, LOG_STORE_ONLY, "test.cpp", 42, "%s", message);
+    assert(printed.empty() && allocations == 0 && stored == 1 && submitted == 0);
   }
 }
 '''
@@ -98,7 +105,9 @@ def main():
         # test boundary: the real formatter/router, with logWithAction stubbed.
         source = (ROOT / "src/app_logger.cpp").read_text()
         start = source.index("static LogLevel store_submit_threshold")
-        (temp / "logger_under_test.cpp").write_text(source[start:])
+        end = source.index("static bool serial_logging_enabled", start)
+        router = source.index("static void handle_store_submit", end)
+        (temp / "logger_under_test.cpp").write_text(source[start:end] + source[router:])
         (temp / "support.h").write_text(SUPPORT)
         (temp / "test.cpp").write_text(HARNESS)
         binary = temp / "test"
@@ -108,7 +117,7 @@ def main():
             str(temp / "test.cpp"), "-o", str(binary),
         ], check=True)
         failed = False
-        for case in ("serial", "format-and-routing"):
+        for case in ("serial", "format-and-routing", "serial-disabled"):
             result = subprocess.run([str(binary), case])
             print(f"{case}: {'PASS' if result.returncode == 0 else 'FAIL'}", flush=True)
             failed |= result.returncode != 0

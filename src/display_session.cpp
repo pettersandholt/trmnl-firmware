@@ -19,6 +19,7 @@
 #include <refresh_interval.h>
 #include <services/http_retry_request.h>
 #include <special_function.h>
+#include <status_screens.h>
 #include <trmnl_log.h>
 #include <types.h>
 #include <wifi_network.h>
@@ -26,6 +27,8 @@
 #include "displayed_image.h"
 
 #ifdef BOARD_TRMNL_X
+#include <touchbar_actions.h>
+
 #include "touchbar_gesture.h"
 #endif
 
@@ -58,6 +61,13 @@ static void writeSpecialFunction(SPECIAL_FUNCTION function) {
 https_request_err_e handleApiDisplayResponse(ApiDisplayResponse &apiResponse) {
   https_request_err_e result = HTTPS_NO_ERR;
   int file_size = 0;
+
+  if (apiResponse.verbose_logging.length() > 0) {
+    bool enabled = (apiResponse.verbose_logging == "debug");
+    if (enabled != get_verbose_logging()) {
+      write_verbose_logging(enabled);
+    }
+  }
 
   if (special_function == SF_NONE) {
     uint64_t request_status = apiResponse.status;
@@ -345,6 +355,20 @@ https_request_err_e handleApiDisplayResponse(ApiDisplayResponse &apiResponse) {
             }
             showMessageWithLogo(MSG_FORMAT_ERROR);
           }
+        } else if (action.equals("guest_mode") && apiResponse.image_url.length() > 0) {
+          // Server returned previous screen, or a guest-mode screen; attempt to display from cache
+          Log_info("Rewind: server sent the previous screen %s", apiResponse.filename.c_str());
+          apiResponse.image_url.toCharArray(filename, apiResponse.image_url.length() + 1);
+          new_filename = apiResponse.filename;
+          if (filesystem_fixed_file_exists(new_filename)) {
+            status = false;
+            bUsedCachedImage = true;
+            result = HTTPS_SUCCESS;
+          } else {
+            status = true;
+            bUsedCachedImage = false;
+          }
+          refreshInterval.applyServerRate(apiResponse.refresh_rate);
         } else {
           Log.error("%s [%d]: rewind failed\r\n", __FILE__, __LINE__);
         }
@@ -371,7 +395,8 @@ https_request_err_e handleApiDisplayResponse(ApiDisplayResponse &apiResponse) {
           Log.error("%s [%d]: send_to_me failed\r\n", __FILE__, __LINE__);
         }
       } break;
-      case SF_GUEST_MODE: {
+      case SF_GUEST_MODE:
+      case SF_TOGGLE_HOLD: { // the server answers toggle_hold as guest_mode
         String action = apiResponse.action;
         if (action.equals("guest_mode")) {
           Log.info("%s [%d]:Guest Mode success\r\n", __FILE__, __LINE__);
@@ -505,8 +530,8 @@ https_request_err_e downloadAndShow(float batteryVoltage) {
   if (apiDisplayResult.error != HTTPS_NO_ERR) return apiDisplayResult.error;
 
   https_request_err_e result = handleApiDisplayResponse(apiDisplayResult.response);
-  if (apiDisplayResult.response.filename == "screen_wiper.png") {
-      // Guard against re-fetching forever if the wiper is the only playlist item
+  if (apiDisplayResult.response.filename.startsWith("screen_wiper")) {
+    // Guard against re-fetching forever if the wiper is the only playlist item
     static bool wiped_this_wake = false;
     if (wiped_this_wake) {
       Log_info("Screen wiper returned again; not wiping twice in one wake");
@@ -515,8 +540,8 @@ https_request_err_e downloadAndShow(float batteryVoltage) {
     wiped_this_wake = true;
     Log_info("Detected screen wiper filename: %s, clearing display...", apiDisplayResult.response.filename.c_str());
     display_wipe();
-      // Wiping leaves the screen blank; fetch and show the next playlist item
-      // right away instead of waiting for the next scheduled refresh.
+    // Wiping leaves the screen blank; fetch and show the next playlist item
+    // right away instead of waiting for the next scheduled refresh.
     Log_info("Screen wipe complete, fetching next playlist item");
     return downloadAndShow(batteryVoltage);
   }
@@ -525,14 +550,14 @@ https_request_err_e downloadAndShow(float batteryVoltage) {
     char szTemp[36];
     filesystem_fix_filename(apiDisplayResult.response.filename.c_str(), szTemp);
     if (DisplayedImage::matches(szTemp)) {
-        // We just displayed the same image, don't refresh the display
+      // We just displayed the same image, don't refresh the display
       Log.info("%s [%d]: The image hasn't changed since the last wakeup, don't refresh the display.\r\n", __FILE__,
                __LINE__);
       buffer = nullptr;
       return result;
     }
     if (!filesystem_file_exists(szTemp)) {
-        // BMPs aren't cached under their filename (e.g. after a sleep special function); redraw /current.bmp
+      // BMPs aren't cached under their filename (e.g. after a sleep special function); redraw /current.bmp
       buffer = nullptr;
       size_t current_size = 0;
       if (filesystem_file_exists("/current.bmp")) {
@@ -545,24 +570,27 @@ https_request_err_e downloadAndShow(float batteryVoltage) {
         return result;
       }
       Log_info("%s isn't cached; showing /current.bmp", szTemp);
-      display_show_image(buffer, current_size, true);
+      const bool displayed = display_show_image(buffer, current_size, true);
       free(buffer);
       buffer = nullptr;
+      if (!displayed) return HTTPS_WRONG_IMAGE_FORMAT;
       DisplayedImage::remember(szTemp);
       return result;
     }
-    DisplayedImage::remember(szTemp);
     Log.info("%s [%d]: Reading %s from SPIFFS\r\n", __FILE__, __LINE__, szTemp);
     size_t content_size = filesystem_read_and_allocate(szTemp, &buffer);
     if (!buffer || content_size == 0) {
+      free(buffer);
+      buffer = nullptr;
       filesystem_file_delete(szTemp);
       Log_error_submit("Cached image is empty or unreadable: %s", szTemp);
       return HTTPS_WRONG_IMAGE_SIZE;
     }
     Log.info("%s [%d]: Decoding image...\r\n", __FILE__, __LINE__);
-    display_show_image(buffer, content_size, true);
+    const bool displayed = display_show_image(buffer, content_size, true);
     free(buffer);
     buffer = nullptr;
+    if (!displayed) return HTTPS_WRONG_IMAGE_FORMAT;
     DisplayedImage::remember(szTemp); // current image becomes the previous image
       // Rotate NVS path keys: last ← current ← szTemp
     String _curPath = preferences.getString(PREFERENCES_CURRENT_PATH_KEY, "");
@@ -584,6 +612,10 @@ https_request_err_e downloadAndShow(float batteryVoltage) {
   // A 202 carries no image_url, so filename is still empty here. HTTPClient::begin() rejects
   // that and the fetch below would report it as an API failure over the friendly ID screen.
   if (filename[0] == '\0') return result;
+
+#ifdef BOARD_TRMNL_X
+  if (touchbar_has_pending_indicator()) showTouchbarLoading(); // the tapped screen isn't cached
+#endif
 
   HttpRetryRequestConfig imageConfig;
   imageConfig.url = filename;
@@ -617,12 +649,16 @@ https_request_err_e downloadAndShow(float batteryVoltage) {
 
   submitStoredLogs();
 
-  WiFi.disconnect(true); // no need for WiFi, save power starting here
-  Log.info("%s [%d]: Received successfully; WiFi off.\r\n", __FILE__, __LINE__);
+  if (stay_awake_for_touchbar) {
+    Log.info("Received successfully; staying awake for touch bar taps");
+  } else {
+    WiFi.disconnect(true); // no need for WiFi, save power starting here
+    Log.info("%s [%d]: Received successfully; WiFi off.\r\n", __FILE__, __LINE__);
+  }
 
   bool image_reverse = false;
   if (isPNG)
-    png_res = parsePNGHeader(buffer, content_size); // the decoder reports nothing back
+    png_res = parsePNGHeader(buffer, content_size);
   else if (isJPEG)
     png_res = PNG_NO_ERR;
   if (png_res == PNG_NO_ERR && (isPNG || isJPEG)) {
@@ -633,11 +669,12 @@ https_request_err_e downloadAndShow(float batteryVoltage) {
     size_t previousFrameSize = 0;
     // Capture the retained image before rendering or cache cleanup can replace it.
     uint8_t *previousFrame = isPNG ? load_prev_gray4_frame(&previousFrameSize) : nullptr;
-    display_show_image(buffer, content_size, true, false, previousFrame, previousFrameSize);
+    const bool displayed = display_show_image(buffer, content_size, true, false, previousFrame, previousFrameSize);
     free(previousFrame);
 #else
-    display_show_image(buffer, content_size, true); // PNG and JPEG decoders leave the buffer intact
+    const bool displayed = display_show_image(buffer, content_size, true);
 #endif
+    if (!displayed) return HTTPS_WRONG_IMAGE_FORMAT;
     Log.info("%s [%d]: Writing %s to SPIFFS\r\n", __FILE__, __LINE__, szTemp);
     filesystem_purge_old_file(szTemp); // try to delete the old version or older than 24h
     writeImageToFile(szTemp, buffer, content_size);
@@ -691,7 +728,7 @@ https_request_err_e downloadAndShow(float batteryVoltage) {
       writeImageToFile("/current.bmp", buffer, content_size);
     }
     Log.info("Free heap at before display - %d", ESP.getMaxAllocHeap());
-    display_show_image(buffer, content_size, true);
+    if (!display_show_image(buffer, content_size, true)) return HTTPS_WRONG_IMAGE_FORMAT;
     {
       char szTemp[36];
       filesystem_fix_filename(apiDisplayResult.response.filename.c_str(), szTemp);

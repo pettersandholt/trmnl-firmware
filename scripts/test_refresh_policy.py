@@ -23,7 +23,7 @@ SUPPORT = r'''
 enum { CLEAR_NONE, CLEAR_FAST, CLEAR_SLOW, BBEP_SUCCESS = 0 };
 struct BB_RECT { int x, y, w, h; };
 struct Panel {
-  int regional = 0, full = 0, clear = -1, result = BBEP_SUCCESS;
+  int regional = 0, full = 0, clear = -1, result = BBEP_SUCCESS, full_result = BBEP_SUCCESS;
   std::vector<BB_RECT> rectangles;
   int fullUpdateRegions(int mode, bool power, BB_RECT *rects, int count) {
     assert(mode == CLEAR_FAST && !power);
@@ -31,7 +31,7 @@ struct Panel {
     rectangles.assign(rects, rects + count);
     return result;
   }
-  void fullUpdate(int mode, bool power) { assert(!power); ++full; clear = mode; }
+  int fullUpdate(int mode, bool power) { assert(!power); ++full; clear = mode; return full_result; }
 } bbep;
 static struct { struct { bool maximum_compatibility = false; } response; } apiDisplayResult;
 static int iUpdateCount = 0, iTempProfile = 0;
@@ -88,6 +88,11 @@ int main() {
   refresh(unchanged); // cleanup remains due even if pixels now match
   expectFull(CLEAR_SLOW);
 
+  reset(7);
+  bbep.full_result = -1;
+  assert(!refresh(unchanged));
+  assert(iUpdateCount == 7); // failed cleanup must remain due
+
   reset(2);
   bbep.result = -1;
   refresh(changed);
@@ -129,14 +134,18 @@ int main() {
 
 
 def check_invalidation(display):
-    signatures = re.findall(r"^void display_(?:wipe|show_msg(?:_qa)?)\([^\n]*\)\n\{", display, re.M)
-    assert len(signatures) == 4, "Review all wipe/message entry points"
-    sources = [(display, signature) for signature in signatures]
-    indicator = (ROOT / "src/touchbar_indicator.cpp").read_text()
-    sources.append((indicator, "void display_draw_touchbar_indicator(touchbar_side_t side) {"))
+    messages = (ROOT / "src/message_screens.cpp").read_text()
+    sources = [
+        (display, "void display_wipe(void) {"),
+        (display, "void display_reset(void) {"),
+        (messages, "static void begin_message_screen(void) {"),
+        (messages, "void display_show_msg_qa("),
+        ((ROOT / "src/touchbar_indicator.cpp").read_text(), "void display_draw_touchbar_indicator("),
+        ((ROOT / "src/status_screens.cpp").read_text(), "void showTouchbarLoading(void) {"),
+    ]
     writes = re.compile(r"bbep\.(?:setMode|setPanelType|fillScreen|fullUpdate|partialUpdate|refresh|"
                         r"load\w*|draw\w*|print\w*|write\w*|setBuffer)\s*\(|"
-                        r"(?:display_prepare_message|touchbar_draw_indicator)\s*\(")
+                        r"(?:display_prepare_message|display_show_image|touchbar_draw_indicator)\s*\(")
     for source, signature in sources:
         start = source.index(signature) + len(signature)
         body = source[start:source.index("\n}", start)]
@@ -151,15 +160,16 @@ def check_invalidation(display):
 def main():
     source = (ROOT / "src/display.cpp").read_text()
     check_invalidation(source)
-    start = "        const Gray4RefreshPlan refresh_plan = planGray4Refresh("
-    end = "\n#else\n        int iClearMode = bSkipClear"
+    start = "static bool refresh_gray4_regions("
+    end = "\n#endif // BOARD_TRMNL_X\n\n// Pushes the drawn image"
     assert source.count(start) == 1 and source.count(end) == 1, "Refresh branch moved; update extraction"
     branch = start + source.split(start, 1)[1].split(end, 1)[0]
     limits = re.findall(r"^#define FASTEPD_REGIONAL_(?:MAX_HEIGHT_PERCENT|REFRESH_LIMIT)\s+\d+", source, re.M)
     assert len(limits) == 2
     code = SUPPORT + "\n" + "\n".join(limits)
-    code += "\nstatic void refresh(const Gray4FrameDiff &gray4_diff, bool bSkipClear = false) {\n"
-    code += branch + "\n}\n" + HARNESS
+    code += "\n" + branch
+    code += "\nstatic bool refresh(const Gray4FrameDiff &diff, bool bSkipClear = false) {\n"
+    code += "  return refresh_gray4_regions(diff, width, height, bSkipClear);\n}\n" + HARNESS
     with tempfile.TemporaryDirectory(prefix="trmnl-refresh-policy-test-") as directory:
         temp = Path(directory)
         (temp / "test.cpp").write_text(code)
@@ -170,7 +180,7 @@ def main():
             str(temp / "test.cpp"), str(ROOT / "lib/trmnl/src/frame_diff.cpp"), "-o", str(binary),
         ], check=True)
         subprocess.run([str(binary)], check=True)
-    print("refresh-policy: 12 cases PASS (ASan/UBSan); 5 baseline-invalidation order guards PASS")
+    print("refresh-policy: 13 cases PASS (ASan/UBSan); 6 baseline-invalidation order guards PASS")
 
 
 if __name__ == "__main__":

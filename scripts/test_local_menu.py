@@ -17,8 +17,8 @@ def main():
     mapping = source[start:source.index("  menu_screen_t screen =", start)]
 
     # Both direct-drawing entry points must invalidate the cached diff baseline.
-    for entry in ("menu_show_screen", "tutorial_show_screen"):
-        start = source.index(f"static void {entry}(")
+    for entry in ("menu_show_screen", "tutorial_show_screen", "hold_prompt_show_screen"):
+        start = source.index(f" {entry}(")
         drawing = source[start:source.index("\n}", start)]
         assert drawing.index("DisplayedImage::cover();") < drawing.index("bbep.fullUpdate(")
 

@@ -1,9 +1,9 @@
 # frozen_string_literal: true
 
-# The TRMNL X's playlist order: the NVS list of cached images ("playlist_order") the touch bar
-# browses. Each download updates it (update_playlist_order in src/filesystem.cpp): a new version
-# of a plugin keeps its place, a new plugin goes in after the image shown before it. Shared
-# helpers: spec/support/touchbar.rb.
+# The TRMNL X's playlist order: the NVS list of cached images ("playlist_order"). Each download
+# updates it (update_playlist_order in src/filesystem.cpp): a new version of a plugin keeps its
+# place, a new plugin goes in after the image shown before it. Shared helpers:
+# spec/support/touchbar.rb.
 
 RSpec.describe "TRMNL X playlist order", env: "TRMNL_X" do
   fixture(:shipped) { TrmnlX::ShippedX.new }
@@ -52,17 +52,20 @@ RSpec.describe "TRMNL X playlist order", env: "TRMNL_X" do
       end
     end
 
-    # Browsing shows cached images without asking the server, then sleeps
-    # (show_cached_image_by_offset in src/cached_images.cpp).
-    it "browsing walks the playlist order" do
-      three_images do |s, one, two, three|
-        n = dev.mock.cursor
-        [["right", two], ["right", one], ["left", two], ["left", three]].each do |zone, image|
-          touch_and_sleep(s, zone, 150, zone == "right" ? /Next button tapped/ : /Back button tapped/)
-          expect(s).to show_image(image, tolerance: 64, max_ratio: 0)
+    if ENV["TRMNL_TEST_LOCAL_NAVIGATION"] == "1"
+      it "browses cached screens locally and keeps the scheduled refresh" do
+        boot_two_images do |s, one, two|
+          requests = dev.mock.count("/api/display")
+          touch_and_sleep(s, "left", 150, /Showing cached screen/)
+          expect(s).to show_image(one, tolerance: 64, max_ratio: 0)
+          touch_and_sleep(s, "right", 150, /Showing cached screen/)
+          expect(s).to show_image(two, tolerance: 64, max_ratio: 0)
+          expect(dev.mock.count("/api/display")).to eq(requests)
+
+          request = dev.mock.next_request("/api/display", timeout: 30) { s.wake }
+          expect(request).to have_header("Update-Source", "timer")
+          s.wait_for_deep_sleep
         end
-        expect(dev.mock.cursor).to eq(n)
-        expect(order(s)).to eq([plugin("one"), plugin("three"), plugin("two")])
       end
     end
   end

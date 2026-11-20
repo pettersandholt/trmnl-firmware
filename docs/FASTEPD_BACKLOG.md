@@ -1,14 +1,13 @@
-# FastEPD backlog for the v1.8.18 integration
+# FastEPD backlog for the v1.8.19 integration
 
-Reviewed 2026-10-31. This integration retains custom FastEPD
+Reviewed 2026-11-20. This integration retains custom FastEPD
 `4732e2271b68b51f8dc3c89b43e685b3f0b3c5a3`; it does **not** change driver code,
 panel timing, padding, or the dependency pin.
 
-Upstream firmware v1.8.17 and v1.8.18 both pin
-`9a84c35e52849f9f22d2a7ad5231ef501be49e04`. The comparison baseline shared by
-that driver and our fork is `855ce9a42c0be5cd8ce2f2425483a8271a04668d`.
-This is a bounded review of that deferred driver gap, not an audit of later
-FastEPD releases. See the [upstream changes][comparison].
+Upstream firmware v1.8.17 and v1.8.18 pin `9a84c35`. In v1.8.19 only the
+upstream production `TRMNL_X` environment moves to `cee828c` for the right-edge
+fix. The baseline it shares with our fork is `855ce9a`. See the
+[original driver comparison][comparison] and the [additional v1.8.19 changes][v1819-driver].
 
 ## Retain our custom behavior
 
@@ -36,10 +35,18 @@ upgrade or an expansion of this firmware merge.
 
 ## Hardware / timing changes: defer to an isolated experiment
 
+- [Missing right-edge columns][right-edge]: the upstream fix changes the
+  ESP32-S3 LCD command phase and uses D/C in place of hardware chip select
+  for the row-start signal. Check left/right edge patterns in both full and
+  regional refreshes on the retained fork before adopting this.
 - TRMNL X line padding: **16 to 44 bytes**, plus removal of its
   `BB_PANEL_FLAG_DARK` flag ([panel definition][panel]).
 - Two EPDiy V7 row-start delays: **18 to 10 microseconds**, plus placement of
   row/write/clear/partial-update functions in IRAM ([row timing][timing]).
+
+The new upstream [skipped-row fix][skipped-rows] clears both DMA halves in the
+1-bit row-range path. Review it separately for that path. It does not replace
+our DMA synchronization in the 4-bit multi-region path.
 
 Keep these out of the non-timing follow-up. The X bus clock remains 26,666,666 Hz
 and VCOM remains -1100 mV across these versions. Changes to pulse spacing,
@@ -72,6 +79,9 @@ repeated passes, and full-screen clear. This validates the retained DMA fix;
 it does not test a newer driver, ESP32 DMA hardware, or waveform timing.
 
 [comparison]: https://github.com/bitbank2/FastEPD/compare/855ce9a42c0be5cd8ce2f2425483a8271a04668d...9a84c35e52849f9f22d2a7ad5231ef501be49e04
+[v1819-driver]: https://github.com/bitbank2/FastEPD/compare/9a84c35e52849f9f22d2a7ad5231ef501be49e04...cee828c1f782bb8978f5993d5d52f9fdf517617b
+[right-edge]: https://github.com/bitbank2/FastEPD/commit/cee828c1f782bb8978f5993d5d52f9fdf517617b
+[skipped-rows]: https://github.com/bitbank2/FastEPD/commit/c9299e76b026a89bac6471ce25353e82871facfd
 [dma-fix]: https://github.com/pettersandholt/FastEPD/commit/4732e2271b68b51f8dc3c89b43e685b3f0b3c5a3
 [alignment]: https://github.com/bitbank2/FastEPD/blob/9a84c35e52849f9f22d2a7ad5231ef501be49e04/src/FastEPD.inl#L1879
 [backup]: https://github.com/bitbank2/FastEPD/commit/3e47f1e3ab6d5e00a979e1c32557bb3bc89e8653
