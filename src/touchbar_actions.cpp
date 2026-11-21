@@ -252,6 +252,13 @@ void process_iqs323_data(void) {
     return;
   }
   touchbar_resolution_t resolved = touchbar_resolve_intent();
+#ifdef TRMNL_X_LOCAL_MENU_ONLY
+  if (resolved.intent == touchbar_intent_t::NONE) {
+    Log_info("Touchbar wake without a gesture; keeping the scheduled refresh");
+    goToSleepKeepingTimer();
+    return; // If the timer is already due, continue to the scheduled refresh.
+  }
+#endif
   // The menu closed before the wake went online: a tap from here goes on with the wake like the
   // one that woke the device
   while (!dispatch_touchbar_intent(resolved)) {

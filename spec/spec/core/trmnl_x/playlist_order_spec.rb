@@ -53,6 +53,27 @@ RSpec.describe "TRMNL X playlist order", env: "TRMNL_X" do
     end
 
     if ENV["TRMNL_TEST_LOCAL_NAVIGATION"] == "1"
+      it "keeps the dashboard and timer after a touchbar interrupt with no gesture" do
+        boot_two_images do |s, _one, two|
+          before_wake = s.status
+          requests = dev.mock.count("/api/display")
+          since = before_wake.fetch("console_total")
+          s.set_faults(touch_bar: "reset")
+          s.wait(console: /GPIO wakeup detected/, since:, timeout: 15)
+          s.wait(state: "deep_sleep", timeout: 30, settle_ms: 300)
+          after_wake = s.status
+          expect(after_wake["wake_at_s"]).to be_within(1).of(before_wake["wake_at_s"])
+          expect(after_wake["display_refreshes"]).to eq(before_wake["display_refreshes"])
+          expect(dev.mock.count("/api/display")).to eq(requests)
+          expect(s.console(since).join("\n")).not_to include("Display TRMNL logo start")
+          expect(s).to show_image(two, tolerance: 64, max_ratio: 0)
+
+          request = dev.mock.next_request("/api/display", timeout: 30) { s.wake }
+          expect(request).to have_header("Update-Source", "timer")
+          s.wait_for_deep_sleep
+        end
+      end
+
       it "browses cached screens locally and keeps the scheduled refresh" do
         boot_two_images do |s, one, two|
           requests = dev.mock.count("/api/display")

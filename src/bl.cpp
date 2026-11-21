@@ -42,7 +42,13 @@ void bl_init(void) {
   WakeContext wake = readWakeContext();
   openPreferences();
   startBoardHardware(wake, init_time);
-  if (wake.reason != ESP_SLEEP_WAKEUP_TIMER) showWakeLogo();
+  if (wake.reason != ESP_SLEEP_WAKEUP_TIMER
+#ifdef TRMNL_X_LOCAL_MENU_ONLY
+      && !wake.gpio
+#endif
+  ) {
+    showWakeLogo();
+  }
   logVersions();
 
   wifiSessionConnect(wake.showErrorsNow);

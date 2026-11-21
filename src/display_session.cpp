@@ -613,7 +613,7 @@ https_request_err_e downloadAndShow(float batteryVoltage) {
   // that and the fetch below would report it as an API failure over the friendly ID screen.
   if (filename[0] == '\0') return result;
 
-#ifdef BOARD_TRMNL_X
+#if defined(BOARD_TRMNL_X) && !defined(TRMNL_X_LOCAL_MENU_ONLY)
   if (touchbar_has_pending_indicator()) showTouchbarLoading(); // the tapped screen isn't cached
 #endif
 
