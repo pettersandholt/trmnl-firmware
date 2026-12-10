@@ -579,8 +579,13 @@ static bool refresh_fastepd(bool bSkipClear, bool native_gray4, const uint8_t *p
   const int clear_mode = bSkipClear ? CLEAR_NONE : ((iUpdateCount & 7) == 0 || iTempProfile > 0) ? CLEAR_SLOW
                                                                                                : CLEAR_FAST;
   Log_info("fullUpdate clear mode = %d", clear_mode);
-  bbep.fullUpdate(clear_mode, false);
-  return true;
+  const uint32_t start_ms = millis();
+  const int power_rc = bbep.einkPower(1);
+  last_panel_power_on_ms = millis() - start_ms;
+  if (power_rc != BBEP_SUCCESS || last_panel_power_on_ms > 200) {
+    Log_error("einkPower rc %d in %" PRIu32 " ms", power_rc, last_panel_power_on_ms);
+  }
+  return power_rc == BBEP_SUCCESS && bbep.fullUpdate(clear_mode, false) == BBEP_SUCCESS;
 #endif
 }
 #endif // BB_EPAPER

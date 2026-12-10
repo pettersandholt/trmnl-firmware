@@ -28,6 +28,11 @@ SPECIAL_FUNCTION special_function = SF_NONE;
 bool special_function_chosen = false;
 bool stay_awake_for_touchbar = false;
 RTC_DATA_ATTR int iPrevWakeTime = 0;
+#ifdef TRMNL_X_LOCAL_MENU_ONLY
+RTC_DATA_ATTR uint32_t touchbar_wakes = 0;
+RTC_DATA_ATTR uint32_t no_gesture_wakes = 0;
+RTC_DATA_ATTR uint32_t time_sync_failures = 0;
+#endif
 RTC_DATA_ATTR uint32_t last_panel_power_on_ms = 0;
 RTC_DATA_ATTR int last_wifi_rssi = 0;
 RTC_DATA_ATTR bool bUsedCachedImage = false;

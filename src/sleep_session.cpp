@@ -163,6 +163,9 @@ void updateTimeSinceSleep(void) {
     time_since_sleep = sleepDurationSeconds(systemClock().getTime(), last_sleep);
   } else {
     time_since_sleep = 0;
+#ifdef TRMNL_X_LOCAL_MENU_ONLY
+    ++time_sync_failures;
+#endif
     Log.info("%s [%d]: Time wasn't synced.\r\n", __FILE__, __LINE__);
   }
 

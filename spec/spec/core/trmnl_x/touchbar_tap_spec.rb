@@ -289,6 +289,13 @@ RSpec.describe "TRMNL X touch bar: tap mode", env: "TRMNL_X" do
       boot_two_images do |s|
         c = s.status["console_total"]
         n = dev.mock.cursor
+        if ENV["TRMNL_TEST_LOCAL_NAVIGATION"] == "1"
+          20.times { |i| touch_and_sleep(s, i.even? ? "left" : "right", 150, /Showing cached screen/) }
+          expect(s.console(c).grep(/Touch bar: 20 taps in/).size).to eq(1)
+          expect(s.console(c).join("\n")).to include("IQS323 Task: Reinit successful")
+          expect(dev.mock.paths.drop(n)).to eq([])
+          next
+        end
         boots = s.status["boot_count"]
         s.set_faults(touch_bar_drift: { zone: 0, every_ms: 60_000 })
         s.wait(console: /Back button tapped/, since: c, timeout: 90)

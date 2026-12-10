@@ -195,7 +195,12 @@ RSpec.describe "TRMNL X", env: "TRMNL_X" do
         no_draw = m.next_request("/api/display", timeout: 120) { s.wake }
         s.wait(state: "deep_sleep", timeout: 120)
         diagnostics = [after_draw, no_draw].map { |req| req.headers["Diagnostics"] }
-        expect(diagnostics).to match([/\Apanel_power_ms=\d+, touch_chip=/, /\Atouch_chip=/])
+        if ENV["TRMNL_TEST_LOCAL_NAVIGATION"] == "1"
+          expect(diagnostics).to all(match(/\Atouchbar_wakes=\d+, no_gesture_wakes=\d+, time_sync_failures=\d+, touch_chip=/))
+          expect(diagnostics.join).not_to include("panel_power_ms=")
+        else
+          expect(diagnostics).to match([/\Apanel_power_ms=\d+, touch_chip=/, /\Atouch_chip=/])
+        end
       end
     end
 

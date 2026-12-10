@@ -290,6 +290,9 @@ static touchbar_intent_t wait_for_tap(uint32_t screen_shown_ms, uint32_t refresh
 }
 
 void process_iqs323_data(void) {
+#ifdef TRMNL_X_LOCAL_MENU_ONLY
+  ++touchbar_wakes;
+#endif
   if (touchbar_locked()) {
     touchbar_locked_wake();
     return;
@@ -297,6 +300,7 @@ void process_iqs323_data(void) {
   touchbar_resolution_t resolved = touchbar_resolve_intent();
 #ifdef TRMNL_X_LOCAL_MENU_ONLY
   if (resolved.intent == touchbar_intent_t::NONE) {
+    ++no_gesture_wakes;
     Log_info("Touchbar wake without a gesture; keeping the scheduled refresh");
     goToSleepKeepingTimer();
     return; // If the timer is already due, continue to the scheduled refresh.

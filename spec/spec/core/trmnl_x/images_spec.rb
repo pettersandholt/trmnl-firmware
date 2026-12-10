@@ -181,6 +181,13 @@ RSpec.describe "TRMNL X images", env: "TRMNL_X" do
         url = dev.mock.set_file("/img/clock_on.png", "image/png", png)
         dev.mock.display = { image_url: url, filename: "plugin-000002-1000", refresh_rate: 300,
                              missing_clock_fix: true }
+        if ENV["TRMNL_TEST_LOCAL_NAVIGATION"] == "1"
+          dev.mock.next_request("/img/clock_on.png", timeout: 30) { s.wake }
+          s.wait_for_deep_sleep
+          expect(s.preferences).not_to have_key("clock_fix")
+          expect(s).to show_image(expected, tolerance: 64, max_ratio: 0.001)
+          next
+        end
         c = s.status["console_total"]
         s.wake
         s.wait(console: /Missing clock fix: off/, since: c, timeout: 15)

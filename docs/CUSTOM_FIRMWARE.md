@@ -1,15 +1,38 @@
 # TRMNL X custom firmware maintenance
 
-## v1.8.19 integration
+## v1.8.21 integration
 
-This branch merges upstream `v1.8.19` (`450f9ca2c690ef8bf7d9f5a219b71fd49301325d`)
-into our tested v1.8.18 fork (`75e2d59470361597b7fda9cdaeca169bbb4fd21e`).
-The PNG decoder is now in `png_render.cpp`, the refresh policy stays in
-`display.cpp`, and the timer-wake serial guard moves to `wake_init.cpp`.
+Built from our v1.8.19 wake fix `d57952f` and upstream v1.8.21 `43ee9a2`.
+The separate backport of [#911](https://github.com/usetrmnl/trmnl-firmware/pull/911)
+counts recognized taps across deep sleep and caps the menu and tutorial at two
+minutes. A wake with no recognized gesture still preserves the dashboard and timer.
+Cached left/right navigation stays offline.
 
-FastEPD remains pinned to `4732e2271b68b51f8dc3c89b43e685b3f0b3c5a3`.
-No driver code, waveform, panel timing or padding changes are included.
-See [the separate driver backlog](FASTEPD_BACKLOG.md) for the reviewed gap.
+The three X environments retain the regional FastEPD pin `4732e22`.
+`TRMNL_X_REGIONAL_FASTEPD` identifies this pin. Dynamic panel power timeouts,
+the missing-clock workaround, factory/QA power tests and panel power timing
+telemetry are deferred on this driver. An unchanged dashboard does not power
+up the panel for a measurement. See [the driver backlog](FASTEPD_BACKLOG.md).
+
+### Battery comparison
+
+On normal display requests the Diagnostics header includes three cumulative
+RTC counters. `touchbar_wakes` counts entries to the GPIO touch handler
+(including locked wakes). `no_gesture_wakes` counts the unlocked subset with
+no recognized gesture. `time_sync_failures` counts failed clock syncs. Deep
+sleep retains the counters. A reset can start a new series. Retries do not
+clear or increment the counters. Collection requires no additional radio wake
+or flash write.
+
+For the unplugged trial, capture the ordinary device check-ins on the private
+server, retaining only build, timestamp, USB state, voltage, wake duration,
+wake source and these counters. The dashboard's /device endpoint stores only
+the latest battery sample and omits Diagnostics. Keep the same 60-second sleep
+interval, Wi-Fi, workload, and comparable starting voltage on both builds.
+Compare 48 hours on the candidate with 48 hours on v1.8.18 `75e2d59`.
+Older firmware does not report the new counters. Compare raw voltage trends at
+matched charge levels and elapsed time. Percentages and derived remaining mAh
+use different curves. Confirm runtime with a longer trial.
 
 ## Intentional differences from upstream
 

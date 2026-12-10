@@ -100,6 +100,11 @@ ApiDisplayInputs createApiHeaders() {
   inputs.gaugeHealth = battery().readGaugeHealth();
   inputs.gaugeCapacityRemain = battery().readGaugeCapacityRemain();
   inputs.gaugeCapacityFull = battery().readGaugeCapacityFull();
+#ifdef TRMNL_X_LOCAL_MENU_ONLY
+  if (inputs.diagnostics.length() > 0) inputs.diagnostics += ", ";
+  inputs.diagnostics += "touchbar_wakes=" + String(touchbar_wakes) + ", no_gesture_wakes=" + String(no_gesture_wakes) +
+                        ", time_sync_failures=" + String(time_sync_failures);
+#endif
   String touch_diagnostics = iqs323_task_read_diagnostics();
   if (touch_diagnostics.length() > 0) {
     if (inputs.diagnostics.length() > 0) inputs.diagnostics += ", ";

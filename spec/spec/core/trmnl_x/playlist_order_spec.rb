@@ -55,6 +55,9 @@ RSpec.describe "TRMNL X playlist order", env: "TRMNL_X" do
     if ENV["TRMNL_TEST_LOCAL_NAVIGATION"] == "1"
       it "keeps the dashboard and timer after a touchbar interrupt with no gesture" do
         boot_two_images do |s, _one, two|
+          last = dev.mock.next_request("/api/display", timeout: 30) { s.wake }
+          s.wait_for_deep_sleep
+          count = Integer(last.headers.fetch("Diagnostics")[/no_gesture_wakes=(\d+)/, 1])
           before_wake = s.status
           requests = dev.mock.count("/api/display")
           since = before_wake.fetch("console_total")
@@ -70,6 +73,7 @@ RSpec.describe "TRMNL X playlist order", env: "TRMNL_X" do
 
           request = dev.mock.next_request("/api/display", timeout: 30) { s.wake }
           expect(request).to have_header("Update-Source", "timer")
+          expect(request.headers.fetch("Diagnostics")).to include("no_gesture_wakes=#{count + 1},")
           s.wait_for_deep_sleep
         end
       end
