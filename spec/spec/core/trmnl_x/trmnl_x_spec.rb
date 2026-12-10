@@ -181,7 +181,7 @@ RSpec.describe "TRMNL X", env: "TRMNL_X" do
       expect(h.values_at("Battery-Current", "Battery-Temp")).to eq(%w[-50 25.00]) # discharging
     end
 
-    it "reports each draw's panel power time once" do
+    it "reports only the panel and wake diagnostics supported by the selected X build" do
       m = dev.mock
       m.set_png("one", TrmnlX.digits("1"))
       m.display = { image: "one", refresh_rate: 300 }

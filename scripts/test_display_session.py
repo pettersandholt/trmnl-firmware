@@ -208,6 +208,38 @@ def between(source, start, end):
     return source.split(start, 1)[1].split(end, 1)[0]
 
 
+def check_decoder_allocation_failure(temp):
+    # Compile the actual previous-frame decoder with an allocator that always fails.
+    # Only its nonthrowing allocation overload exists. Any attempt to decode aborts.
+    source = (ROOT / "src/png_render.cpp").read_text().split("struct Gray4FrameOutput {", 1)[1]
+    decoder = "struct Gray4FrameOutput {" + source.split("\n#endif", 1)[0]
+    stub = r'''
+#include <cassert>
+#include <cstdint>
+#include <cstdlib>
+#include <cstring>
+#include <new>
+struct { int width(){return 2;} int height(){return 1;} } bbep;
+struct PNGDRAW { int iWidth, y; void *pUser, *pPixels; };
+enum { PNG_SUCCESS, PNG_PIXEL_GRAYSCALE };
+struct PNG {
+  static void *operator new(size_t, const std::nothrow_t&) noexcept { return nullptr; }
+  static void operator delete(void *p) { std::free(p); }
+  int openRAM(uint8_t*, int, int (*)(PNGDRAW*)) { std::abort(); }
+  int getBpp(){return 4;} int getPixelType(){return PNG_PIXEL_GRAYSCALE;}
+  int getWidth(){return 2;} int getHeight(){return 1;}
+  int decode(void*, int){std::abort();} void close(){}
+};
+'''
+    test = "int main(){ uint8_t in=0, out=0xa5; assert(!display_decode_gray4(&in,1,&out,1)); assert(out==0xa5); }"
+    (temp / "oom.cpp").write_text(stub + decoder + "\n" + test)
+    binary = temp / "oom"
+    subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-fsanitize=address,undefined",
+                    str(temp / "oom.cpp"), "-o", str(binary)], check=True)
+    subprocess.run([str(binary)], check=True)
+    print("Previous-frame PNG decoder allocation failure: PASS")
+
+
 def main():
     source = (ROOT / "src/display_session.cpp").read_text()
     helper = "static uint8_t *load_prev_gray4_frame" + between(
@@ -220,6 +252,7 @@ def main():
     code += render + "\n(void)bmp_res;\nreturn 0;\n}\n#undef free\n" + HARNESS
     with tempfile.TemporaryDirectory(prefix="trmnl-display-session-test-") as directory:
         temp = Path(directory)
+        check_decoder_allocation_failure(temp)
         (temp / "esp_attr.h").write_text("#define RTC_DATA_ATTR\n")
         (temp / "trmnl_log.h").write_text(
             "#pragma once\n#define Log_info(...) ((void)0)\n#define Log_error(...) ((void)0)\n")

@@ -285,7 +285,7 @@ RSpec.describe "TRMNL X touch bar: tap mode", env: "TRMNL_X" do
     # tap of each burst wakes the X, counted with the earlier ones from RTC memory, and each after it keeps
     # the X awake 20 s more: a bar tapping itself like this would keep it awake and fetching for good.
     # Each wake asks for a screen, which pushes the 300 s refresh back, so no timer wake's full init comes.
-    it "recalibrates a bar that taps itself, counting its wakes across deep sleep, and it lets the X sleep" do
+    it "recalibrates after repeated taps across deep sleeps and lets the X sleep" do
       boot_two_images do |s|
         c = s.status["console_total"]
         n = dev.mock.cursor

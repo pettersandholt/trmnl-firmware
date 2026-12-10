@@ -172,7 +172,7 @@ RSpec.describe "TRMNL X images", env: "TRMNL_X" do
   # The server's missing_clock_fix setting is saved on a draw (save_missing_clock_fix_from_api) and
   # passed to FastEPD's initPanel by display_init on the next wake (src/display.cpp).
   describe "XMissingClockFix" do
-    it "is off until the server turns it on, then on from the next wake" do
+    it "honors the selected driver when the server requests the missing-clock workaround" do
       level = levels(0, 255)
       png = TrmnlSim::Images.png_image(level, w, h, bits: 8)
       expected = TrmnlSim::Images.expected_gray(level, w, h, bits: 8)
