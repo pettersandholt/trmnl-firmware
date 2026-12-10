@@ -4,7 +4,7 @@
 
 #define FW_MAJOR_VERSION 1
 #define FW_MINOR_VERSION 8
-#define FW_PATCH_VERSION 19
+#define FW_PATCH_VERSION 21
 
 // Helper macros for stringification
 #define STRINGIFY(x)     #x
@@ -29,6 +29,7 @@
 #define PREFERENCES_FRIENDLY_ID_DEFAULT      ""
 #define PREFERENCES_HOSTNAME                 "hostname"
 #define PREFERENCES_TEMP_PROFILE             "temp_profile"
+#define PREFERENCES_MISSING_CLOCK_FIX        "clock_fix"
 #define PREFERENCES_LOG_KEY                  "log_"
 #define PREFERENCES_LOG_BUFFER_HEAD_KEY      "log_head"
 #define PREFERENCES_LOG_ID_KEY               "log_id"
@@ -47,8 +48,6 @@
 #define PREFERENCES_LAST_OTA                 "last_ota"
 #define PREFERENCES_TOUCHBAR_TUTORIAL_KEY    "touch_tutorial" // TRMNL X: the touch bar tutorial was finished
 #define PREFERENCES_TOUCHBAR_LOCKED_KEY      "touch_locked" // TRMNL X
-#define PREFERENCES_PANEL_VCOM               "panel_vcom" // VCOM_DC code read from the panel's OTP; -1 = none
-#define PREFERENCES_PANEL_VCOM_ID            "panel_vcom_id" // panel ID that VCOM was read from
 
 #define WIFI_CONNECTION_RSSI                 (-100)
 
@@ -140,7 +139,7 @@
 
 // Battery measurement types
 // BATT_NONE = use fake voltage
-enum { BATT_NONE = 0, BATT_ADC, BATT_BQ27220, BATT_BQ27427, BATT_AXP2101 };
+enum { BATT_NONE = 0, BATT_ADC, BATT_BQ27220, BATT_BQ27427, BATT_AXP2101, BATT_BQ27426 };
 
 #ifdef PARALLEL_EPD
 // TRMNL Device structure (slightly different for parallel eink panels)
@@ -193,6 +192,9 @@ enum {
   EPD_PAPER_COLOR,
   EPD_133_COLOR,
   EPD_368,
+  EPD_42C,
+  EPD_42_4CLR,
+  EPD_397C,
 };
 
 /**
