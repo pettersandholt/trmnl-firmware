@@ -138,12 +138,28 @@ RSpec.describe "TRMNL X", env: "TRMNL_X" do
   describe "TouchAndDock" do
     before { dev.reset }
 
-    it "center tap wakes into the menu, and Next Screen refreshes" do
-      dev.boot_asleep do |s|
-        s.wait(state: "deep_sleep", timeout: 120)
-        req = dev.mock.next_request("/api/display", timeout: 120) { TrmnlX.next_screen(s) }
-        expect(req).to have_header("Update-Source", "EXT0")
-        s.wait(state: "deep_sleep", timeout: 120)
+    if ENV["TRMNL_TEST_LOCAL_NAVIGATION"] == "1"
+      it "restores the only cached BMP after Next Screen without a network request" do
+        dev.boot_asleep do |s|
+          before = s.wait_for_deep_sleep
+          screen = s.screenshot
+          n = dev.mock.cursor
+          TrmnlX.next_screen(s)
+          s.wait(console: /chose Next Screen/, since: before.fetch("console_total"), timeout: 15)
+          after = s.wait_for_deep_sleep(timeout: 30, settle_ms: 700)
+          expect(dev.mock.paths.drop(n)).to be_empty
+          expect(after["wake_at_s"]).to be_within(1).of(before["wake_at_s"])
+          expect(s).to show_image(screen, tolerance: 0, max_ratio: 0)
+        end
+      end
+    else
+      it "center tap wakes into the menu, and Next Screen refreshes" do
+        dev.boot_asleep do |s|
+          s.wait(state: "deep_sleep", timeout: 120)
+          req = dev.mock.next_request("/api/display", timeout: 120) { TrmnlX.next_screen(s) }
+          expect(req).to have_header("Update-Source", "EXT0")
+          s.wait(state: "deep_sleep", timeout: 120)
+        end
       end
     end
 

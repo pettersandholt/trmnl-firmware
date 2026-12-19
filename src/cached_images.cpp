@@ -16,8 +16,17 @@
 void show_last_image(void) {
   int file_size = 0;
   String curPath = preferences.getString(PREFERENCES_CURRENT_PATH_KEY, "");
+  const char *file = curPath.c_str();
+#ifdef TRMNL_X_LOCAL_MENU_ONLY
+  // A BMP-only cache has no named playlist entry. Restore its file under the
+  // original screen identity retained across the menu, so a timer wake can skip it.
+  if (curPath.isEmpty() && filesystem_file_exists("/current.bmp")) {
+    file = "/current.bmp";
+    curPath = DisplayedImage::get();
+  }
+#endif
   if (!curPath.isEmpty()) {
-    uint8_t *buf = display_read_file(curPath.c_str(), &file_size);
+    uint8_t *buf = display_read_file(file, &file_size);
     if (buf && file_size > 0 && display_show_image(buf, file_size, true)) {
       DisplayedImage::remember(curPath.c_str());
     }

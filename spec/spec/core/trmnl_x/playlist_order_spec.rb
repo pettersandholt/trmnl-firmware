@@ -95,6 +95,24 @@ RSpec.describe "TRMNL X playlist order", env: "TRMNL_X" do
         end
       end
 
+      it "center tap and Next Screen show the cached image and preserve the deadline offline" do
+        boot_two_images do |s, one, two|
+          before = s.status
+          since = before.fetch("console_total")
+          n = dev.mock.cursor
+          expect(s).to show_image(two, tolerance: 64, max_ratio: 0)
+          TrmnlX.next_screen(s)
+          s.wait(console: /Showing cached screen/, since:, timeout: 20)
+          st = s.wait_for_deep_sleep(timeout: 30, settle_ms: 500)
+          expect(st["wake_at_s"]).to be_within(1).of(before["wake_at_s"])
+          expect(dev.mock.paths.drop(n)).to be_empty
+          expect(s).to show_image(one, tolerance: 64, max_ratio: 0)
+          req = dev.mock.next_request("/api/display", timeout: 20) { s.wake }
+          expect(req).to have_header("Update-Source", "timer")
+          s.wait_for_deep_sleep
+        end
+      end
+
       it "browses cached screens locally and keeps the scheduled refresh" do
         boot_two_images do |s, one, two|
           requests = dev.mock.count("/api/display")
