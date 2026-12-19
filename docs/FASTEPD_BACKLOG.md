@@ -1,12 +1,13 @@
-# FastEPD backlog for the v1.8.21 integration
+# FastEPD backlog for the v1.8.22 integration
 
-The fork keeps `4732e22`. Upstream v1.8.21 pins `d0abaf0`, which lacks our
+The fork keeps `4732e22`. Upstream v1.8.22 pins `d0abaf0`, which lacks our
 multi-region interface. Our pin lacks upstream's `setPowerTimeout` and
 `enableClockFix`. Defer the clock, power-good timeout, QA and associated
 timing reports together. Do not power up an otherwise unchanged screen to
-collect timing. If the driver work proceeds, include the
-[bounded QA test](https://github.com/usetrmnl/trmnl-firmware/pull/914) and
-[factory-first-boot correction](https://github.com/usetrmnl/trmnl-firmware/pull/922).
+collect timing. Upstream now bounds the
+[QA bench test](https://github.com/usetrmnl/trmnl-firmware/pull/914)
+and [omits it on factory first boot](https://github.com/usetrmnl/trmnl-firmware/pull/922).
+The regional build continues to skip the bench test even near the QA network.
 Keep clock/waveform and bus timing experiments separate from the firmware build.
 
 ## Previous driver review

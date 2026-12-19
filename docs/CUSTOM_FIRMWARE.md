@@ -1,16 +1,22 @@
 # TRMNL X custom firmware maintenance
 
-## v1.8.21 integration
+## v1.8.22 integration
 
-Built from our v1.8.19 wake fix `d57952f` and upstream v1.8.21 `43ee9a2`.
-The separate backport of [#911](https://github.com/usetrmnl/trmnl-firmware/pull/911)
-counts recognized taps across deep sleep and caps the menu and tutorial at two
-minutes. A wake with no recognized gesture still preserves the dashboard and timer.
-Cached left/right navigation stays offline.
+Based on the unflashed v1.8.21 candidate `d059433` and upstream v1.8.22
+`0963f30`. The X now arms the 20-minute awake limit at normal boot. If the
+device gets stuck awake, this triggers a panic reset. The Wi-Fi credential
+reader skips absent keys in empty network slots.
+
+Upstream limits its online touch loop to two minutes since the last touch
+start. Local browsing already returns to sleep without entering that loop.
+The browser keeps the 30-image bound locally. A wake without a gesture
+preserves the displayed image and scheduled refresh. The menu and tutorial
+retain their two-minute limits and 20 recognized taps within four hours
+trigger recalibration.
 
 The three X environments retain the regional FastEPD pin `4732e22`.
 `TRMNL_X_REGIONAL_FASTEPD` identifies this pin. Dynamic panel power timeouts,
-the missing-clock workaround, factory/QA power tests and panel power timing
+the missing-clock workaround, QA bench tests and panel power timing
 telemetry are deferred on this driver. An unchanged dashboard does not power
 up the panel for a measurement. See [the driver backlog](FASTEPD_BACKLOG.md).
 
@@ -44,7 +50,7 @@ use different curves. Confirm runtime with a longer trial.
 | Physical-screen invalidation | Reuse upstream's message recovery. Menus, tutorial, lock prompts, QA screens, wipes and touch indicators also call `DisplayedImage::cover()`. The saved filename remains available for restoration. | Retained-state behavior plus source-order checks. |
 | FastEPD regional/DMA fork | Stock lacks multi-region driving and our DMA clear-buffer synchronization. | Driver `tests/run_clear_dma.sh`, ASan/UBSan. |
 | Logger hardening | v1.8.19 now frees serial-only allocations and passes formatted text through `%s`. Use the upstream logger with runtime control. | `test_app_logger.py` also checks that disabling serial leaves error storage enabled. |
-| Timer-wake serial skip | Avoid waiting for a debug USB console during scheduled updates. Upstream's timer-wake no-logo behavior is already retained. | Source review; wake duration still needs device measurement. |
+| USB serial wait | On X development builds, skip the debug console wait on timer and touchbar (EXT0) wakes. Keep it on power-up and reset. | `test_wake_init.py` checks both build modes and the 20-minute timer callback. Measure wake duration on hardware. |
 | Local menu mode | `TRMNL_X_LOCAL_MENU_ONLY` keeps cached back/forward navigation, hides cloud-only Special actions and avoids holding Wi-Fi awake after a tap. Offline actions keep the existing timer deadline. The upstream lock, tutorial, diagnostics, Wi-Fi reset and shutdown stay available. | `test_local_menu.py`, local/cloud modes with/without tutorial. |
 | LilyGo device-table guard | Our retained driver lacks the newer LilyGo display enum. Keep its row restricted to that board. | X firmware build; this does not claim support for LilyGo with the old driver. |
 
@@ -61,13 +67,21 @@ python3 scripts/test_app_logger.py
 python3 scripts/test_display_session.py
 python3 scripts/test_local_menu.py
 python3 scripts/test_refresh_policy.py
+python3 scripts/test_wake_init.py
 pio run -e TRMNL_X_dev
+pio run -e TRMNL_X
 ```
 
 Run `bash tests/run_clear_dma.sh` separately from a checkout of the exact FastEPD
 pin. It tests the driver's production mask/clear functions, not ESP32 peripherals.
 Host harnesses use production excerpts with explicit I/O stubs; they are not
 the complete upstream simulator suite or hardware tests.
+
+For simulator checks, set `TRMNL_TEST_LOCAL_NAVIGATION=1` and
+`ENVS=TRMNL_X:full`. Exercise the regional refresh, playlist order, panel
+power, battery diagnostics and saved-network specs. Also run the repeated
+touch and menu/tutorial timeout examples. The stock online navigation
+examples assume server-side actions that local browsing intentionally omits.
 
 ## Before approving a flash
 
