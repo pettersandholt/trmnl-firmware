@@ -9,14 +9,21 @@ RSpec.describe "TRMNL X panel power check", env: "TRMNL_X" do
 
   let(:networks) { [{ ssid: TrmnlX::SSID_24 }, { ssid: TrmnlX::SSID_5, channel: 36 }, { ssid: "TRMNL_QA" }] }
 
-  it "does not run on the factory first boot, so a unit whose panel never powers up still ships" do
-    TrmnlX.sim(erase: true, faults: { panel_busy_stuck: true }) do |s|
-      s.wait_for_console(/Waiting for USB plug-off to enter shipment mode/, timeout: 300)
-      expect(s.console(0).join("\n")).not_to match(/\[PANEL\]|Panel power check/)
-    end
-  end
-
   if ENV["TRMNL_TEST_LOCAL_NAVIGATION"] == "1"
+    # Our pinned driver waits for PWRGOOD when drawing the factory modem splash.
+    # The permanent fault below requires upstream's power timeout. Exercise recovery
+    # after a delayed signal here, before bootEarly() has armed the awake limit.
+    it "continues factory setup after panel power returns, without running the QA check" do
+      TrmnlX.sim(erase: true, faults: { panel_busy_stuck: true }) do |s|
+        s.wait_for_console(/FastEPD full update/, timeout: 30)
+        expect(s.pass(2)["display_refreshes"]).to eq(0)
+        s.clear_faults
+        s.wait_for_console(/Entering shipment mode light sleep loop/, timeout: 90)
+        expect(s.status["boot_count"]).to eq(1)
+        expect(s.console(0).join("\n")).not_to match(/\[PANEL\]|Panel power check/)
+      end
+    end
+
     it "checks in normally near the QA network with the regional driver" do
       dev.reset
       dev.boot(networks:) do |s|
@@ -26,6 +33,13 @@ RSpec.describe "TRMNL X panel power check", env: "TRMNL_X" do
       end
     end
   else
+    it "does not run on the factory first boot, so a unit whose panel never powers up still ships" do
+      TrmnlX.sim(erase: true, faults: { panel_busy_stuck: true }) do |s|
+        s.wait_for_console(/Waiting for USB plug-off to enter shipment mode/, timeout: 300)
+        expect(s.console(0).join("\n")).not_to match(/\[PANEL\]|Panel power check/)
+      end
+    end
+
     it "fails a unit whose panel powers up on every try, but too slowly to finish in 3 minutes" do
       dev.reset
       dev.boot(networks:, faults: { panel_power_good_delay_ms: 10_000 }) do |s|

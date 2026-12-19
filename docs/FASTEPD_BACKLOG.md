@@ -10,6 +10,13 @@ and [omits it on factory first boot](https://github.com/usetrmnl/trmnl-firmware/
 The regional build continues to skip the bench test even near the QA network.
 Keep clock/waveform and bus timing experiments separate from the firmware build.
 
+The pinned driver's first PWRGOOD wait in `EPDiyV7EinkPower` has no timeout.
+A factory-fresh X draws its modem splash before `bootEarly()` arms the awake
+limit. With panel power stuck low, this draw blocks shipment. The simulator
+test for the regional build checks recovery when power returns. Permanent
+failure needs a separate driver review. The already-provisioned X skips the
+factory flow and arms the awake limit before normal display work.
+
 ## Previous driver review
 
 
