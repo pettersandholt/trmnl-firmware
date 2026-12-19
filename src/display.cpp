@@ -455,6 +455,21 @@ static bool draw_image(uint8_t *image_buffer, int data_size, int *pRefreshMode, 
                                 DISPLAY_BATTERY_ICON_MARGIN);
 #endif // BOARD_TRMNL_X
     } else {
+#ifdef BOARD_TRMNL_X
+      // Legacy TRMNL BMPs are 800x480, 1 bit per pixel. FastEPD loads the
+      // bottom-up pixels itself and needs the palette colors in bit order.
+      bool reversed = false;
+      if (data_size < DISPLAY_BMP_IMAGE_SIZE || INTELLONG(&image_buffer[10]) != 62 ||
+          INTELLONG(&image_buffer[30]) != 0 || parseBMPHeader(image_buffer, reversed) != BMP_NO_ERR) {
+        return false;
+      }
+      if (bbep.setMode(BB_MODE_1BPP) != BBEP_SUCCESS) return false;
+      bbep.fillScreen(BBEP_WHITE);
+      if (bbep.loadBMP(image_buffer, (width - 800) / 2, (height - 480) / 2,
+                       reversed ? BBEP_BLACK : BBEP_WHITE, reversed ? BBEP_WHITE : BBEP_BLACK) != BBEP_SUCCESS) {
+        return false;
+      }
+#else
          // This work-around is due to a lack of RAM; the correct method would be to use loadBMP()
       const int iBmpWidth = image_buffer[18] | (image_buffer[19] << 8);
       const int iBmpHeight = image_buffer[22] | (image_buffer[23] << 8);
@@ -465,6 +480,7 @@ static bool draw_image(uint8_t *image_buffer, int data_size, int *pRefreshMode, 
       bbep.setMemoryMode(BBEP_MODE_1BPP);
       bbep.setBuffer(image_buffer + 62); // uncompressed 1-bpp bitmap
 #endif // BB_EPAPER
+#endif // BOARD_TRMNL_X
     }
 #ifdef BB_EPAPER
     bbep.writePlane(); // send image data to the EPD (converting it if needed to 4/6-clr)

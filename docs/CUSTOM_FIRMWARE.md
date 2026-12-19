@@ -10,7 +10,8 @@ reader skips absent keys in empty network slots.
 Upstream limits its online touch loop to two minutes since the last touch
 start. Local browsing already returns to sleep without entering that loop.
 The browser keeps the 30-image bound locally. If the only image is a BMP,
-it restores `/current.bmp` when the menu covers it. A wake without a gesture
+it restores `/current.bmp` when the menu covers it. Legacy 800×480 BMPs are
+centered at native size on white using the pinned driver's bitmap loader. A wake without a gesture
 preserves the displayed image and scheduled refresh. The menu and tutorial
 retain their two-minute limits and 20 recognized taps within four hours
 trigger recalibration.

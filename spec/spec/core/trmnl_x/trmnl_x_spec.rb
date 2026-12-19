@@ -142,6 +142,11 @@ RSpec.describe "TRMNL X", env: "TRMNL_X" do
       it "restores the only cached BMP after Next Screen without a network request" do
         dev.boot_asleep do |s|
           before = s.wait_for_deep_sleep
+          zero = TrmnlSim::Images.big_number("0")
+          expected = TrmnlSim::Images.gray8(1872, 1404) do |x, y|
+            zero.(x - (1872 - 800) / 2, y - (1404 - 480) / 2) ? 0 : 255
+          end
+          expect(s).to show_image(expected, tolerance: 64, max_ratio: 0)
           screen = s.screenshot
           n = dev.mock.cursor
           TrmnlX.next_screen(s)
