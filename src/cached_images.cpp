@@ -32,6 +32,7 @@ void show_last_image_and_sleep(void) {
 
 #ifdef TRMNL_X_LOCAL_MENU_ONLY
 static bool show_cached_image_by_offset(int offset) {
+  constexpr int MAX_CACHED_IMAGES = 30;
   const String order = preferences.getString(PREFERENCES_PLAYLIST_ORDER_KEY, "");
   char images[MAX_CACHED_IMAGES][36];
   int count = 0;
