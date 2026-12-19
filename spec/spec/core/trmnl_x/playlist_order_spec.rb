@@ -68,13 +68,30 @@ RSpec.describe "TRMNL X playlist order", env: "TRMNL_X" do
           expect(after_wake["wake_at_s"]).to be_within(1).of(before_wake["wake_at_s"])
           expect(after_wake["display_refreshes"]).to eq(before_wake["display_refreshes"])
           expect(dev.mock.count("/api/display")).to eq(requests)
-          expect(s.console(since).join("\n")).not_to include("Display TRMNL logo start")
+          expect(s.console(since).join("\n")).not_to match(/Waited for serial|Display TRMNL logo start/)
           expect(s).to show_image(two, tolerance: 64, max_ratio: 0)
 
           request = dev.mock.next_request("/api/display", timeout: 30) { s.wake }
           expect(request).to have_header("Update-Source", "timer")
           expect(request.headers.fetch("Diagnostics")).to include("no_gesture_wakes=#{count + 1},")
           s.wait_for_deep_sleep
+        end
+      end
+
+      it "sleeps on schedule with the left pad still held, without going online" do
+        boot_two_images do |s, one|
+          before = s.status
+          n = dev.mock.cursor
+          since = before.fetch("console_total")
+          s.touch_down("left")
+          s.wait(console: /Showing cached screen/, since:, timeout: 15)
+          asleep = s.wait(state: "deep_sleep", timeout: 30, settle_ms: 500)["status"]
+          expect(asleep["wake_at_s"]).to be_within(1).of(before["wake_at_s"])
+          expect(s.console(since).join("\n")).not_to match(/Waited for serial|Staying awake|Display TRMNL logo start/)
+          expect(dev.mock.paths.drop(n)).to be_empty
+          expect(s).to show_image(one, tolerance: 64, max_ratio: 0)
+        ensure
+          s.touch_up("left")
         end
       end
 

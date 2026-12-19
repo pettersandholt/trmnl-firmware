@@ -33,7 +33,8 @@ void wait_for_serial() {
 #ifdef WAIT_FOR_SERIAL
 #ifdef BOARD_TRMNL_X
   // Read the cause before peripheral initialization can enter light sleep.
-  if (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_TIMER) return;
+  const auto cause = esp_sleep_get_wakeup_cause();
+  if (cause == ESP_SLEEP_WAKEUP_TIMER || cause == ESP_SLEEP_WAKEUP_EXT0) return;
 #endif
   int idx = 0;
   unsigned long start = millis();
